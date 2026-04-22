@@ -1,0 +1,1410 @@
+diff -ruN init/src/runtime/components/Stepper.vue final/src/runtime/components/Stepper.vue
+--- init/src/runtime/components/Stepper.vue	1970-01-01 00:00:00.000000000 +0000
++++ final/src/runtime/components/Stepper.vue	2026-04-22 16:45:00.000000000 +0000
+@@ -0,0 +1,200 @@
++<template>
++  <div
++    data-slot="root"
++    :class="[
++      ui.root({ class: uiProp?.root }),
++      `flex ${orientation === 'vertical' ? 'flex-col' : 'flex-row'}`,
++      `items-${orientation === 'vertical' ? 'flex-start' : 'center'}`,
++      `gap-${size === 'sm' ? '2' : size === 'md' ? '4' : '6'}`,
++      disabled && 'opacity-50 pointer-events-none'
++    ]"
++  >
++    <StepperItem
++      v-for="(item, count) in items"
++      :key="item.value || count"
++      :step="count"
++      :disabled="item.disabled || props.disabled"
++      data-slot="item"
++      :class="[
++        ui.item({ class: [uiProp?.item, item.ui?.item, item.class] }),
++        'transition-all duration-300 ease-in-out',
++        item.status === 'loading' && 'group-data-[state=loading]:text-inverted group-data-[state=loading]:bg-primary',
++        item.status === 'error' && 'group-data-[state=error]:text-inverted group-data-[state=error]:bg-destructive',
++        item.status === 'warning' && 'group-data-[state=warning]:text-inverted group-data-[state=warning]:bg-warning'
++      ]"
++    >
++      <template #icon="{ isActive, isCompleted, isDisabled }">
++        <div
++          :class="[
++            'flex items-center justify-center',
++            size === 'sm' ? 'w-6 h-6 text-sm' : size === 'md' ? 'w-8 h-8 text-base' : 'w-10 h-10 text-lg',
++            'rounded-full font-medium',
++            item.status === 'loading' && 'animate-spin',
++            item.status === 'error' ? 'text-inverted bg-destructive' :
++            item.status === 'warning' ? 'text-inverted bg-warning' :
++            isCompleted ? 'text-inverted bg-primary' :
++            isActive ? 'text-primary border-2 border-primary' :
++            isDisabled ? 'text-muted border border-muted' :
++            'text-muted border border-muted'
++          ]"
++        >
++          <slot
++            :name="`icon-${count}`"
++            :is-active="isActive"
++            :is-completed="isCompleted"
++            :is-disabled="isDisabled"
++            :step="count + 1"
++          >
++            <UIcon
++              v-if="item.status === 'loading'"
++              name="loader"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <UIcon
++              v-else-if="item.status === 'error'"
++              name="x"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <UIcon
++              v-else-if="item.status === 'warning'"
++              name="alert-triangle"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <UIcon
++              v-else-if="isCompleted"
++              name="check"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <span v-else>{{ count + 1 }}</span>
++          </slot>
++        </div>
++      </template>
++      
++      <template #content>
++        <div :class="[orientation === 'vertical' ? 'mt-2' : 'ml-3']">
++          <h3
++            :class="[
++              size === 'sm' ? 'text-sm' : size === 'md' ? 'text-base' : 'text-lg',
++              'font-medium',
++              item.status === 'error' ? 'text-destructive' :
++              item.status === 'warning' ? 'text-warning' :
++              'text-foreground'
++            ]"
++          >
++            <slot :name="`title-${count}`">{{ item.title }}</slot>
++          </h3>
++          <p
++            v-if="item.description"
++            :class="[
++              size === 'sm' ? 'text-xs' : size === 'md' ? 'text-sm' : 'text-base',
++              'text-muted-foreground mt-1'
++            ]"
++          >
++            <slot :name="`description-${count}`">{{ item.description }}</slot>
++          </p>
++          <slot :name="`content-${count}`" />
++        </div>
++      </template>
++      
++      <!-- 连接线配置 -->
++      <StepperSeparator
++        v-if="count < items.length - 1"
++        data-slot="separator"
++        :class="[
++          ui.separator({ class: [uiProp?.separator, item.ui?.separator] }),
++          item.separatorType === 'dashed' && 'border-dashed',
++          item.separatorType === 'dotted' && 'border-dotted',
++          item.separatorType === 'gradient' && 'bg-gradient-to-r from-primary to-secondary',
++          item.status === 'error' && 'bg-destructive',
++          item.status === 'warning' && 'bg-warning',
++          isSmallScreen && 'hidden sm:block',
++          (isSmallScreen || orientation === 'vertical') && 'h-full'
++        ]"
++        :style="{
++          borderColor: item.separatorColor || (item.status === 'error' ? 'var(--destructive)' : item.status === 'warning' ? 'var(--warning)' : undefined),
++          backgroundColor: item.separatorColor || (item.status === 'error' ? 'var(--destructive)' : item.status === 'warning' ? 'var(--warning)' : undefined)
++        }"
++      />
++    </StepperItem>
++  </div>
++</template>
++
++<script setup lang="ts">
++import { computed, ref, watch } from 'vue'
++import { useMediaQuery } from '@vueuse/core'
++import { UIcon } from '@nuxt/ui'
++import StepperItem from './StepperItem.vue'
++import StepperSeparator from './StepperSeparator.vue'
++
++interface StepperItem {
++  value?: string
++  title: string
++  description?: string
++  disabled?: boolean
++  status?: 'loading' | 'error' | 'warning'
++  separatorType?: 'solid' | 'dashed' | 'dotted' | 'gradient'
++  separatorColor?: string
++  ui?: {
++    item?: string
++    separator?: string
++  }
++  class?: string
++}
++
++interface StepperProps {
++  modelValue: number
++  items: StepperItem[]
++  orientation?: 'horizontal' | 'vertical'
++  color?: string
++  size?: 'sm' | 'md' | 'lg'
++  disabled?: boolean
++}
++
++const props = withDefaults(defineProps<StepperProps>(), {
++  orientation: 'horizontal',
++  color: 'primary',
++  size: 'md',
++  disabled: false
++})
++
++const emit = defineEmits<{
++  (e: 'update:modelValue', value: number): void
++}>()
++
++const isSmallScreen = useMediaQuery('(max-width: 640px)')
++
++const currentStepIndex = computed({
++  get: () => props.modelValue,
++  set: (value) => {
++    // 确保索引在有效范围内
++    const validIndex = Math.max(0, Math.min(value, props.items.length - 1))
++    emit('update:modelValue', validIndex)
++  }
++})
++
++// 监听 items 变化，确保 currentStepIndex 始终有效
++watch(
++  () => props.items.length,
++  (newLength) => {
++    if (currentStepIndex.value >= newLength) {
++      currentStepIndex.value = Math.max(0, newLength - 1)
++    }
++  }
++)
++
++const ui = {
++  root: (props: { class?: string } = {}) => [
++    'relative',
++    props.class
++  ],
++  item: (props: { class?: string } = {}) => [
++    'flex',
++    'items-center',
++    'relative',
++    props.class
++  ],
++  separator: (props: { class?: string } = {}) => [
++    'relative',
++    'flex-grow',
++    'h-px',
++    'bg-border',
++    'transition-all',
++    'duration-300',
++    'ease-in-out',
++    props.class
++  ]
++}
++
++const uiProp = computed(() => ({}))
++</script>
+
+diff -ruN init/src/runtime/components/Step.vue final/src/runtime/components/Step.vue
+--- init/src/runtime/components/Step.vue	1970-01-01 00:00:00.000000000 +0000
++++ final/src/runtime/components/Step.vue	2026-04-22 16:45:00.000000000 +0000
+@@ -0,0 +1,150 @@
++<template>
++  <div
++    data-slot="root"
++    :class="[
++      ui.root({ class: uiProp?.root }),
++      `flex ${orientation === 'vertical' ? 'flex-col' : 'flex-row'}`,
++      `items-${orientation === 'vertical' ? 'flex-start' : 'center'}`,
++      `gap-${size === 'sm' ? '2' : size === 'md' ? '4' : '6'}`,
++      disabled && 'opacity-50 pointer-events-none'
++    ]"
++  >
++    <StepperItem
++      :step="stepIndex"
++      :disabled="disabled || stepDisabled"
++      data-slot="item"
++      :class="[
++        ui.item({ class: [uiProp?.item, stepClass] }),
++        'transition-all duration-300 ease-in-out',
++        status === 'loading' && 'group-data-[state=loading]:text-inverted group-data-[state=loading]:bg-primary',
++        status === 'error' && 'group-data-[state=error]:text-inverted group-data-[state=error]:bg-destructive',
++        status === 'warning' && 'group-data-[state=warning]:text-inverted group-data-[state=warning]:bg-warning'
++      ]"
++    >
++      <template #icon="{ isActive, isCompleted, isDisabled }">
++        <div
++          :class="[
++            'flex items-center justify-center',
++            size === 'sm' ? 'w-6 h-6 text-sm' : size === 'md' ? 'w-8 h-8 text-base' : 'w-10 h-10 text-lg',
++            'rounded-full font-medium',
++            status === 'loading' && 'animate-spin',
++            status === 'error' ? 'text-inverted bg-destructive' :
++            status === 'warning' ? 'text-inverted bg-warning' :
++            isCompleted ? 'text-inverted bg-primary' :
++            isActive ? 'text-primary border-2 border-primary' :
++            isDisabled ? 'text-muted border border-muted' :
++            'text-muted border border-muted'
++          ]"
++        >
++          <slot
++            name="icon"
++            :is-active="isActive"
++            :is-completed="isCompleted"
++            :is-disabled="isDisabled"
++            :step="stepIndex + 1"
++          >
++            <UIcon
++              v-if="status === 'loading'"
++              name="loader"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <UIcon
++              v-else-if="status === 'error'"
++              name="x"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <UIcon
++              v-else-if="status === 'warning'"
++              name="alert-triangle"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <UIcon
++              v-else-if="isCompleted"
++              name="check"
++              :size="size === 'sm' ? 14 : size === 'md' ? 16 : 20"
++            />
++            <span v-else>{{ stepIndex + 1 }}</span>
++          </slot>
++        </div>
++      </template>
++      
++      <template #content>
++        <div :class="[orientation === 'vertical' ? 'mt-2' : 'ml-3']">
++          <h3
++            :class="[
++              size === 'sm' ? 'text-sm' : size === 'md' ? 'text-base' : 'text-lg',
++              'font-medium',
++              status === 'error' ? 'text-destructive' :
++              status === 'warning' ? 'text-warning' :
++              'text-foreground'
++            ]"
++          >
++            <slot name="title">{{ title }}</slot>
++          </h3>
++          <p
++            v-if="description"
++            :class="[
++              size === 'sm' ? 'text-xs' : size === 'md' ? 'text-sm' : 'text-base',
++              'text-muted-foreground mt-1'
++            ]"
++          >
++            <slot name="description">{{ description }}</slot>
++          </p>
++          <slot />
++        </div>
++      </template>
++      
++      <!-- 连接线配置 -->
++      <StepperSeparator
++        v-if="!isLast"
++        data-slot="separator"
++        :class="[
++          ui.separator({ class: [uiProp?.separator, stepSeparatorClass] }),
++          separatorType === 'dashed' && 'border-dashed',
++          separatorType === 'dotted' && 'border-dotted',
++          separatorType === 'gradient' && 'bg-gradient-to-r from-primary to-secondary',
++          status === 'error' && 'bg-destructive',
++          status === 'warning' && 'bg-warning',
++          isSmallScreen && 'hidden sm:block',
++          (isSmallScreen || orientation === 'vertical') && 'h-full'
++        ]"
++        :style="{
++          borderColor: separatorColor || (status === 'error' ? 'var(--destructive)' : status === 'warning' ? 'var(--warning)' : undefined),
++          backgroundColor: separatorColor || (status === 'error' ? 'var(--destructive)' : status === 'warning' ? 'var(--warning)' : undefined)
++        }"
++      />
++    </StepperItem>
++  </div>
++</template>
++
++<script setup lang="ts">
++import { computed, inject } from 'vue'
++import { useMediaQuery } from '@vueuse/core'
++import { UIcon } from '@nuxt/ui'
++import StepperItem from './StepperItem.vue'
++import StepperSeparator from './StepperSeparator.vue'
++
++interface StepProps {
++  title: string
++  description?: string
++  disabled?: boolean
++  status?: 'loading' | 'error' | 'warning'
++  separatorType?: 'solid' | 'dashed' | 'dotted' | 'gradient'
++  separatorColor?: string
+  class?: string
+  separatorClass?: string
+}
++
++const props = withDefaults(defineProps<StepProps>(), {
+  disabled: false,
+  status: undefined,
+  separatorType: 'solid',
+  separatorColor: undefined,
+  class: '',
+  separatorClass: ''
+})
++
++const stepIndex = inject<number>('stepIndex', 0)
++const isLast = inject<boolean>('isLast', false)
++const orientation = inject<'horizontal' | 'vertical'>('orientation', 'horizontal')
++const size = inject<'sm' | 'md' | 'lg'>('size', 'md')
++const disabled = inject<boolean>('disabled', false)
++const stepDisabled = computed(() => props.disabled || disabled)
++const stepClass = computed(() => props.class)
++const stepSeparatorClass = computed(() => props.separatorClass)
++
++const isSmallScreen = useMediaQuery('(max-width: 640px)')
++
++const ui = {
+  root: (props: { class?: string } = {}) => [
+    'relative',
+    props.class
+  ],
+  item: (props: { class?: string } = {}) => [
+    'flex',
+    'items-center',
+    'relative',
+    props.class
+  ],
+  separator: (props: { class?: string } = {}) => [
+    'relative',
+    'flex-grow',
+    'h-px',
+    'bg-border',
+    'transition-all',
+    'duration-300',
+    'ease-in-out',
+    props.class
+  ]
+}
++
++const uiProp = computed(() => ({}))
++</script>
+
+diff -ruN init/playgrounds/nuxt/app/pages/stepper-demo.vue final/playgrounds/nuxt/app/pages/stepper-demo.vue
+--- init/playgrounds/nuxt/app/pages/stepper-demo.vue	1970-01-01 00:00:00.000000000 +0000
++++ final/playgrounds/nuxt/app/pages/stepper-demo.vue	2026-04-22 16:45:00.000000000 +0000
+@@ -0,0 +1,277 @@
++<template>
++  <div class="container mx-auto py-10">
++    <h1 class="text-3xl font-bold mb-8">Stepper 组件演示</h1>
++
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">水平布局</h2>
++      <p class="mb-6">默认水平布局，支持不同尺寸：</p>
++      
++      <div class="space-y-8">
++        <!-- 小尺寸 -->
++        <div>
++          <h3 class="text-lg font-medium mb-4">小尺寸 (sm)</h3>
++          <UStepper
++            v-model="currentStep1"
++            :items="items1"
++            orientation="horizontal"
++            size="sm"
++            class="mb-4"
++          />
++        </div>
++
++        <!-- 中尺寸 -->
++        <div>
++          <h3 class="text-lg font-medium mb-4">中尺寸 (md)</h3>
++          <UStepper
++            v-model="currentStep2"
++            :items="items2"
++            orientation="horizontal"
++            size="md"
++            class="mb-4"
++          />
++        </div>
++
++        <!-- 大尺寸 -->
++        <div>
++          <h3 class="text-lg font-medium mb-4">大尺寸 (lg)</h3>
++          <UStepper
++            v-model="currentStep3"
++            :items="items3"
++            orientation="horizontal"
++            size="lg"
++            class="mb-4"
++          />
++        </div>
++      </div>
++    </section>
++
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">竖直布局</h2>
++      <p class="mb-6">竖直布局，适合移动端或步骤较多的场景：</p>
++      
++      <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
++        <div>
++          <h3 class="text-lg font-medium mb-4">基本竖直布局</h3>
++          <UStepper
++            v-model="currentStep4"
++            :items="items4"
++            orientation="vertical"
++            size="md"
++            class="mb-4 w-64"
++          />
++        </div>
++
++        <div>
++          <h3 class="text-lg font-medium mb-4">带内容的竖直布局</h3>
++          <UStepper
++            v-model="currentStep5"
++            :items="items5"
++            orientation="vertical"
++            size="md"
++            class="mb-4 w-64"
++          >
++            <template #content="{ item }">
++              <div class="p-4 bg-muted rounded-lg mt-2">
++                <p>{{ item.description }}</p>
++                <button class="mt-2 px-4 py-2 bg-primary text-white rounded-md text-sm">
++                  查看详情
++                </button>
++              </div>
++            </template>
++          </UStepper>
++        </div>
++      </div>
++    </section>
++
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">响应式布局</h2>
++      <p class="mb-6">调整浏览器窗口大小，观察布局自动切换：</p>
++      
++      <UStepper
++        v-model="currentStep6"
++        :items="items6"
++        orientation="horizontal"
++        size="md"
++        class="mb-4"
++      >
++        <template #content="{ item }">
++          <div class="p-4 bg-muted rounded-lg mt-2">
++            <h3 class="font-medium">{{ item.title }}</h3>
++            <p>{{ item.description }}</p>
++          </div>
++        </template>
++      </UStepper>
++      <p class="text-sm text-muted">在小屏幕上，布局会自动切换为竖直方向，连接线会隐藏。</p>
++    </section>
++
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">Step 子组件</h2>
++      <p class="mb-6">使用 Step 子组件构建步骤条：</p>
++      
++      <UStepper
++        v-model="currentStep7"
++        orientation="horizontal"
++        size="md"
++        class="mb-4"
++      >
++        <UStep
++          title="步骤 1"
++          description="这是第一步的描述"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>步骤 1 的内容</p>
++          </div>
++        </UStep>
++        
++        <UStep
++          title="步骤 2"
++          description="这是第二步的描述"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>步骤 2 的内容</p>
++          </div>
++        </UStep>
++        
++        <UStep
++          title="步骤 3"
++          description="这是第三步的描述"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>步骤 3 的内容</p>
++          </div>
++        </UStep>
++        
++        <UStep
++          title="步骤 4"
++          description="这是第四步的描述"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>步骤 4 的内容</p>
++          </div>
++        </UStep>
++      </UStepper>
++    </section>
++
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">演示链接</h2>
++      <ul class="space-y-2">
++        <li>
++          <NuxtLink to="/stepper-dynamic" class="text-primary hover:underline">
++            动态增删步骤演示
++          </NuxtLink>
++        </li>
++        <li>
++          <NuxtLink to="/stepper-status" class="text-primary hover:underline">
++            步骤状态演示
++          </NuxtLink>
++        </li>
++        <li>
++          <NuxtLink to="/stepper-advanced-separator" class="text-primary hover:underline">
++            高级连接线演示
++          </NuxtLink>
++        </li>
++      </ul>
++    </section>
++  </div>
++</template>
++
++<script setup lang="ts">
++import { ref, computed } from 'vue'
++import NuxtLink from '#components/NuxtLink'
++
++// 水平布局演示
++const currentStep1 = ref(0)
++const items1 = [
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是第一步的描述'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是第二步的描述'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是第三步的描述'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是第四步的描述'
++  }
++]
++
++const currentStep2 = ref(1)
++const items2 = [
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是第一步的描述'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是第二步的描述'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是第三步的描述'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是第四步的描述'
++  }
++]
++
++const currentStep3 = ref(2)
++const items3 = [
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是第一步的描述'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是第二步的描述'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是第三步的描述'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是第四步的描述'
++  }
++]
++
++// 竖直布局演示
++const currentStep4 = ref(0)
++const items4 = [
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是第一步的描述'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是第二步的描述'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是第三步的描述'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是第四步的描述'
++  }
++]
++
++const currentStep5 = ref(1)
++const items5 = [
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是第一步的描述'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是第二步的描述'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是第三步的描述'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是第四步的描述'
++  }
++]
++
++// 响应式布局演示
++const currentStep6 = ref(1)
++const items6 = [
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是第一步的描述'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是第二步的描述'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是第三步的描述'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是第四步的描述'
++  }
++]
++
++// Step 子组件演示
++const currentStep7 = ref(0)
++</script>
++
++<style scoped>
++.container {
++  max-width: 1200px;
++}
++</style>
+
+diff -ruN init/playgrounds/nuxt/app/pages/stepper-dynamic.vue final/playgrounds/nuxt/app/pages/stepper-dynamic.vue
+--- init/playgrounds/nuxt/app/pages/stepper-dynamic.vue	1970-01-01 00:00:00.000000000 +0000
++++ final/playgrounds/nuxt/app/pages/stepper-dynamic.vue	2026-04-22 16:45:00.000000000 +0000
+@@ -0,0 +1,182 @@
++<template>
++  <div class="container mx-auto py-10">
++    <h1 class="text-3xl font-bold mb-8">动态增删步骤演示</h1>
++
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">动态步骤管理</h2>
++      <p class="mb-6">演示如何动态添加、删除和插入步骤：</p>
++      
++      <div class="space-y-6">
++        <UStepper
++          v-model="currentStep"
++          :items="dynamicItems"
++          orientation="horizontal"
++          size="md"
++          class="mb-6"
++        >
++          <template #content="{ item }">
++            <div class="p-4 bg-muted rounded-lg mt-2">
++              <h3 class="font-medium">{{ item.title }}</h3>
++              <p>{{ item.description }}</p>
++              <div class="mt-2 flex gap-2">
++                <button
++                  v-if="dynamicItems.length > 1"
++                  @click="removeStep(item.value)"
++                  class="px-3 py-1 bg-destructive text-white rounded-md text-sm"
++                >
++                  删除步骤
++                </button>
++                <button
++                  @click="insertStep(item.value)"
++                  class="px-3 py-1 bg-primary text-white rounded-md text-sm"
++                >
++                  在后面插入步骤
++                </button>
++              </div>
++            </div>
++          </template>
++        </UStepper>
+
++        <div class="flex flex-wrap gap-3">
++          <UButton @click="addStep">添加步骤</UButton>
++          <UButton @click="clearSteps">清空步骤</UButton>
++          <UButton @click="resetSteps">重置步骤</UButton>
++        </div>
++      </div>
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">步骤状态</h2>
++      <p class="mb-6">动态增删步骤后，步骤状态会自动更新：</p>
++
++      <div class="bg-muted p-4 rounded-lg">
++        <p><strong>当前步骤索引：</strong>{{ currentStep }}</p>
++        <p><strong>步骤总数：</strong>{{ dynamicItems.length }}</p>
++        <p><strong>当前步骤：</strong>{{ dynamicItems[currentStep]?.title || '无' }}</p>
++      </div>
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">返回演示主页</h2>
++      <NuxtLink to="/stepper-demo" class="text-primary hover:underline">
++        回到 Stepper 组件演示主页
++      </NuxtLink>
++    </section>
++  </div>
++</template>
+
++<script setup lang="ts">
++import { ref, computed } from 'vue'
++import NuxtLink from '#components/NuxtLink'
+
++// 动态步骤演示
++const currentStep = ref(0)
++const dynamicItems = ref([
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是第一步的描述'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是第二步的描述'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是第三步的描述'
++  }
++])
+
++let stepCount = 3
+
++function addStep() {
++  stepCount++
++  dynamicItems.value.push({
++    value: `step-${stepCount}`,
++    title: `步骤 ${stepCount}`,
++    description: `这是第${stepCount}步的描述`
++  })
++}
+
++function removeStep(value: string) {
++  const index = dynamicItems.value.findIndex(item => item.value === value)
++  if (index !== -1) {
++    dynamicItems.value.splice(index, 1)
++    // 确保当前步骤索引有效
++    if (currentStep.value >= dynamicItems.value.length) {
++      currentStep.value = Math.max(0, dynamicItems.value.length - 1)
++    }
++  }
++}
+
++function insertStep(value: string) {
++  const index = dynamicItems.value.findIndex(item => item.value === value)
++  if (index !== -1) {
++    stepCount++
++    dynamicItems.value.splice(index + 1, 0, {
++      value: `step-${stepCount}`,
++      title: `步骤 ${stepCount}`,
++      description: `这是第${stepCount}步的描述`
++    })
++  }
++}
+
++function clearSteps() {
++  dynamicItems.value = []
++  currentStep.value = 0
++  stepCount = 0
++}
+
++function resetSteps() {
++  stepCount = 3
++  dynamicItems.value = [
++    {
++      value: 'step-1',
++      title: '步骤 1',
++      description: '这是第一步的描述'
++    },
++    {
++      value: 'step-2',
++      title: '步骤 2',
++      description: '这是第二步的描述'
++    },
++    {
++      value: 'step-3',
++      title: '步骤 3',
++      description: '这是第三步的描述'
++    }
++  ]
++  currentStep.value = 0
++}
++</script>
+
++<style scoped>
++.container {
++  max-width: 1200px;
++}
++</style>
+
+diff -ruN init/playgrounds/nuxt/app/pages/stepper-status.vue final/playgrounds/nuxt/app/pages/stepper-status.vue
+--- init/playgrounds/nuxt/app/pages/stepper-status.vue	1970-01-01 00:00:00.000000000 +0000
++++ final/playgrounds/nuxt/app/pages/stepper-status.vue	2026-04-22 16:45:00.000000000 +0000
+@@ -0,0 +1,208 @@
++<template>
++  <div class="container mx-auto py-10">
++    <h1 class="text-3xl font-bold mb-8">步骤状态演示</h1>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">状态演示</h2>
++      <p class="mb-6">展示不同状态的步骤条，包括加载中、校验错误和警告状态：</p>
++
++      <UStepper
++        v-model="currentStep"
++        :items="statusItems"
++        orientation="horizontal"
++        color="primary"
++        size="md"
++        class="mb-6"
++      >
++        <template #content="{ item }">
++          <div class="p-4 bg-muted rounded-lg mt-2">
++            <h3 class="font-medium">{{ item.title }}</h3>
++            <p>{{ item.description }}</p>
++            <div v-if="item.status" class="mt-2">
++              <span v-if="item.status === 'loading'" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
++                加载中
++              </span>
++              <span v-else-if="item.status === 'error'" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-destructive/10 text-destructive">
++                校验错误
++              </span>
++              <span v-else-if="item.status === 'warning'" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-warning/10 text-warning">
++                警告
++              </span>
++            </div>
++          </div>
++        </template>
++      </UStepper>
+
++      <div class="flex flex-wrap gap-3">
++        <UButton @click="toggleLoading">切换加载状态</UButton>
++        <UButton @click="toggleError">切换错误状态</UButton>
++        <UButton @click="toggleWarning">切换警告状态</UButton>
++        <UButton @click="resetStatus">重置所有状态</UButton>
++      </div>
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">Step 子组件状态</h2>
++      <p class="mb-6">使用 Step 子组件展示不同状态：</p>
++
++      <UStepper
++        v-model="stepComponentCurrentStep"
++        orientation="vertical"
++        color="secondary"
++        size="md"
++        class="w-1/2 mb-6"
++      >
++        <UStep
++          title="正常步骤"
++          description="这是一个正常的步骤"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>这是正常步骤的内容</p>
++          </div>
++        </UStep>
++
++        <UStep
++          title="加载中步骤"
++          description="这是一个加载中的步骤"
++          :status="stepComponentStatus.loading"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>这是加载中步骤的内容</p>
++          </div>
++        </UStep>
++
++        <UStep
++          title="错误步骤"
++          description="这是一个校验错误的步骤"
++          :status="stepComponentStatus.error"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>这是错误步骤的内容</p>
++          </div>
++        </UStep>
++
++        <UStep
++          title="警告步骤"
++          description="这是一个警告状态的步骤"
++          :status="stepComponentStatus.warning"
++        >
++          <div class="p-4 bg-muted rounded-lg">
++            <p>这是警告步骤的内容</p>
++          </div>
++        </UStep>
++      </UStepper>
+
++      <div class="flex flex-wrap gap-3">
++        <UButton @click="toggleStepComponentLoading">切换加载状态</UButton>
++        <UButton @click="toggleStepComponentError">切换错误状态</UButton>
++        <UButton @click="toggleStepComponentWarning">切换警告状态</UButton>
++        <UButton @click="resetStepComponentStatus">重置所有状态</UButton>
++      </div>
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">返回演示主页</h2>
++      <NuxtLink to="/stepper-demo" class="text-primary hover:underline">
++        回到 Stepper 组件演示主页
++      </NuxtLink>
++    </section>
++  </div>
++</template>
+
++<script setup lang="ts">
++import { ref } from 'vue'
++import NuxtLink from '#components/NuxtLink'
+
++// 状态演示
++const currentStep = ref(0)
++const statusItems = ref([
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是一个正常的步骤'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是一个加载中的步骤',
++    status: 'loading'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是一个校验错误的步骤',
++    status: 'error'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是一个警告状态的步骤',
++    status: 'warning'
++  },
++  {
++    value: 'step-5',
++    title: '步骤 5',
++    description: '这是一个正常的步骤'
++  }
++])
+
++function toggleLoading() {
++  const item = statusItems.value[1]
++  item.status = item.status === 'loading' ? undefined : 'loading'
++}
+
++function toggleError() {
++  const item = statusItems.value[2]
++  item.status = item.status === 'error' ? undefined : 'error'
++}
+
++function toggleWarning() {
++  const item = statusItems.value[3]
++  item.status = item.status === 'warning' ? undefined : 'warning'
++}
+
++function resetStatus() {
++  statusItems.value.forEach(item => {
++    item.status = undefined
++  })
++  // 恢复初始状态
++  statusItems.value[1].status = 'loading'
++  statusItems.value[2].status = 'error'
++  statusItems.value[3].status = 'warning'
++}
+
++// Step 子组件状态演示
++const stepComponentCurrentStep = ref(0)
++const stepComponentStatus = ref({
++  loading: 'loading',
++  error: 'error',
++  warning: 'warning'
++})
+
++function toggleStepComponentLoading() {
++  stepComponentStatus.value.loading = stepComponentStatus.value.loading === 'loading' ? undefined : 'loading'
++}
+
++function toggleStepComponentError() {
++  stepComponentStatus.value.error = stepComponentStatus.value.error === 'error' ? undefined : 'error'
++}
+
++function toggleStepComponentWarning() {
++  stepComponentStatus.value.warning = stepComponentStatus.value.warning === 'warning' ? undefined : 'warning'
++}
+
++function resetStepComponentStatus() {
++  stepComponentStatus.value = {
++    loading: 'loading',
++    error: 'error',
++    warning: 'warning'
++  }
++}
++</script>
+
++<style scoped>
++.container {
++  max-width: 1200px;
++}
++</style>
+
+diff -ruN init/playgrounds/nuxt/app/pages/stepper-advanced-separator.vue final/playgrounds/nuxt/app/pages/stepper-advanced-separator.vue
+--- init/playgrounds/nuxt/app/pages/stepper-advanced-separator.vue	1970-01-01 00:00:00.000000000 +0000
++++ final/playgrounds/nuxt/app/pages/stepper-advanced-separator.vue	2026-04-22 16:45:00.000000000 +0000
+@@ -0,0 +1,288 @@
++<template>
++  <div class="container mx-auto py-10">
++    <h1 class="text-3xl font-bold mb-8">高级连接线演示</h1>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">连接线类型</h2>
++      <p class="mb-6">展示不同类型的连接线，包括实线、虚线、点线和渐变线：</p>
++
++      <UStepper
++        v-model="currentStep"
++        :items="separatorItems"
++        orientation="horizontal"
++        color="primary"
++        size="md"
++        class="mb-6"
++      />
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">状态分段变色</h2>
++      <p class="mb-6">展示按状态分段变色的连接线：</p>
++
++      <UStepper
++        v-model="statusStep"
++        :items="statusItems"
++        orientation="horizontal"
++        color="primary"
++        size="md"
++        class="mb-6"
++      />
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">竖版模式</h2>
++      <p class="mb-6">展示竖版模式的连接线，自动适配长度：</p>
++
++      <div class="flex flex-col md:flex-row gap-8">
++        <UStepper
++          v-model="verticalStep"
++          :items="verticalItems"
++          orientation="vertical"
++          color="secondary"
++          size="md"
++          class="w-64"
++        >
++          <template #content="{ item }">
++            <div class="p-4 bg-muted rounded-lg mt-2">
++              <p>{{ item.description }}</p>
++            </div>
++          </template>
++        </UStepper>
+
++        <UStepper
++          v-model="verticalStep2"
++          orientation="vertical"
++          color="tertiary"
++          size="md"
++          class="w-64"
++        >
++          <UStep
++            title="步骤 1"
++            description="这是一个正常的步骤"
++            separatorType="dashed"
++          >
++            <div class="p-4 bg-muted rounded-lg">
++              <p>这是步骤 1 的内容</p>
++            </div>
++          </UStep>
++          <UStep
++            title="步骤 2"
++            description="这是一个错误的步骤"
++            status="error"
++            separatorType="dotted"
++          >
++            <div class="p-4 bg-muted rounded-lg">
++              <p>这是步骤 2 的内容</p>
++            </div>
++          </UStep>
++          <UStep
++            title="步骤 3"
++            description="这是一个警告的步骤"
++            status="warning"
++            separatorType="gradient"
++          >
++            <div class="p-4 bg-muted rounded-lg">
++              <p>这是步骤 3 的内容</p>
++            </div>
++          </UStep>
++          <UStep
++            title="步骤 4"
++            description="这是一个正常的步骤"
++          >
++            <div class="p-4 bg-muted rounded-lg">
++              <p>这是步骤 4 的内容</p>
++            </div>
++          </UStep>
++        </UStepper>
++      </div>
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">响应式布局</h2>
++      <p class="mb-6">调整浏览器窗口大小，观察连接线的响应式变化：</p>
++
++      <UStepper
++        v-model="responsiveStep"
++        :items="responsiveItems"
++        orientation="horizontal"
++        color="primary"
++        size="md"
++        class="mb-6"
++      />
++      <p class="text-sm text-muted">在小屏幕上，连接线会自动隐藏，步骤会垂直排列。</p>
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">自定义颜色</h2>
++      <p class="mb-6">展示自定义颜色的连接线：</p>
++
++      <UStepper
++        v-model="customColorStep"
++        :items="customColorItems"
++        orientation="horizontal"
++        color="primary"
++        size="md"
++        class="mb-6"
++      />
++    </section>
+
++    <section class="mb-12">
++      <h2 class="text-2xl font-semibold mb-4">返回演示主页</h2>
++      <NuxtLink to="/stepper-demo" class="text-primary hover:underline">
++        回到 Stepper 组件演示主页
++      </NuxtLink>
++    </section>
++  </div>
++</template>
+
++<script setup lang="ts">
++import { ref } from 'vue'
++import NuxtLink from '#components/NuxtLink'
+
++// 连接线类型演示
++const currentStep = ref(0)
++const separatorItems = ref([
++  {
++    value: 'step-1',
++    title: '实线',
++    description: '默认实线连接线',
++    separatorType: 'solid'
++  },
++  {
++    value: 'step-2',
++    title: '虚线',
++    description: '虚线连接线',
++    separatorType: 'dashed'
++  },
++  {
++    value: 'step-3',
++    title: '点线',
++    description: '点线连接线',
++    separatorType: 'dotted'
++  },
++  {
++    value: 'step-4',
++    title: '渐变线',
++    description: '渐变连接线',
++    separatorType: 'gradient'
++  }
++])
+
++// 状态分段变色演示
++const statusStep = ref(0)
++const statusItems = ref([
++  {
++    value: 'step-1',
++    title: '正常步骤',
++    description: '正常状态的连接线'
++  },
++  {
++    value: 'step-2',
++    title: '错误步骤',
++    description: '错误状态的连接线',
++    status: 'error'
++  },
++  {
++    value: 'step-3',
++    title: '警告步骤',
++    description: '警告状态的连接线',
++    status: 'warning'
++  },
++  {
++    value: 'step-4',
++    title: '正常步骤',
++    description: '正常状态的连接线'
++  }
++])
+
++// 竖版模式演示
++const verticalStep = ref(0)
++const verticalItems = ref([
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '这是一个正常的步骤'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '这是一个错误的步骤',
++    status: 'error'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '这是一个警告的步骤',
++    status: 'warning'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '这是一个正常的步骤'
++  }
++])
+
++const verticalStep2 = ref(0)
+
++// 响应式布局演示
++const responsiveStep = ref(0)
++const responsiveItems = ref([
++  {
++    value: 'step-1',
++    title: '步骤 1',
++    description: '响应式布局测试'
++  },
++  {
++    value: 'step-2',
++    title: '步骤 2',
++    description: '调整窗口大小查看效果'
++  },
++  {
++    value: 'step-3',
++    title: '步骤 3',
++    description: '小屏幕会自动调整'
++  },
++  {
++    value: 'step-4',
++    title: '步骤 4',
++    description: '连接线会自动隐藏'
++  }
++])
+
++// 自定义颜色演示
++const customColorStep = ref(0)
++const customColorItems = ref([
++  {
++    value: 'step-1',
++    title: '红色连接线',
++    description: '自定义红色连接线',
++    separatorColor: '#ef4444'
++  },
++  {
++    value: 'step-2',
++    title: '蓝色连接线',
++    description: '自定义蓝色连接线',
++    separatorColor: '#3b82f6'
++  },
++  {
++    value: 'step-3',
++    title: '绿色连接线',
++    description: '自定义绿色连接线',
++    separatorColor: '#10b981'
++  },
++  {
++    value: 'step-4',
++    title: '紫色连接线',
++    description: '自定义紫色连接线',
++    separatorColor: '#8b5cf6'
++  }
++])
++</script>
+
++<style scoped>
++.container {
++  max-width: 1200px;
++}
++</style>
