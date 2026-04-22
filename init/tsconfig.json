@@ -1,0 +1,6 @@
+{
+  "compilerOptions": {
+    "strict": false
+  },
+  "exclude": ["cli", "docs", "dist", "playgrounds", "node_modules"]
+}

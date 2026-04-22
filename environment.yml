@@ -1,0 +1,6 @@
+name: nuxt-ui-form-validation-enhancements
+channels:
+  - conda-forge
+dependencies:
+  - nodejs=20
+  - npm
